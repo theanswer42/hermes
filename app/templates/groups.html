@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Groups - Inventory Management{% endblock %}
+
+{% block content %}
+<h1>Groups</h1>
+
+<h2>Add New Group</h2>
+<form id="groupForm">
+    <label for="name">Name *</label>
+    <input type="text" id="name" name="name" required>
+
+    <label for="description">Description</label>
+    <textarea id="description" name="description" rows="3"></textarea>
+
+    <button type="submit">Add Group</button>
+</form>
+
+<h2>Group List</h2>
+<table id="groupsTable">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Description</th>
+            <th>Created</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody id="groupsBody">
+        <tr><td colspan="5">Loading...</td></tr>
+    </tbody>
+</table>
+
+<script>
+    async function loadGroups() {
+        const response = await fetch('/api/groups/');
+        const groups = await response.json();
+
+        const tbody = document.getElementById('groupsBody');
+        if (groups.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5">No groups found</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = groups.map(g => `
+            <tr>
+                <td>${g.id}</td>
+                <td>${g.name}</td>
+                <td>${g.description || '-'}</td>
+                <td>${new Date(g.created_at).toLocaleDateString()}</td>
+                <td>
+                    <button class="btn-delete" onclick="deleteGroup(${g.id})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    document.getElementById('groupForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const formData = {
+            name: document.getElementById('name').value,
+            description: document.getElementById('description').value || null
+        };
+
+        const response = await fetch('/api/groups/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(formData)
+        });
+
+        if (response.ok) {
+            document.getElementById('groupForm').reset();
+            loadGroups();
+        } else {
+            alert('Error creating group');
+        }
+    });
+
+    async function deleteGroup(id) {
+        if (!confirm('Are you sure you want to delete this group?')) return;
+
+        const response = await fetch(`/api/groups/${id}`, {method: 'DELETE'});
+        if (response.ok) {
+            loadGroups();
+        } else {
+            alert('Error deleting group');
+        }
+    }
+
+    // Load groups on page load
+    loadGroups();
+</script>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}Products - Inventory Management{% endblock %}
+
+{% block content %}
+<h1>Products</h1>
+
+<h2>Add New Product</h2>
+<form id="productForm">
+    <label for="name">Name *</label>
+    <input type="text" id="name" name="name" required>
+
+    <label for="description">Description</label>
+    <textarea id="description" name="description" rows="3"></textarea>
+
+    <button type="submit">Add Product</button>
+</form>
+
+<h2>Product List</h2>
+<div style="margin-bottom: 1rem;">
+    <input type="text" id="searchName" placeholder="Search by name..." style="width: 300px; display: inline-block;">
+    <button onclick="loadProducts()">Search</button>
+</div>
+<table id="productsTable">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Description</th>
+            <th>Created</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody id="productsBody">
+        <tr><td colspan="5">Loading...</td></tr>
+    </tbody>
+</table>
+
+<script>
+    async function loadProducts() {
+        const name = document.getElementById('searchName').value;
+        const url = name ? `/api/products/?name=${encodeURIComponent(name)}` : '/api/products/';
+
+        const response = await fetch(url);
+        const products = await response.json();
+
+        const tbody = document.getElementById('productsBody');
+        if (products.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5">No products found</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = products.map(p => `
+            <tr>
+                <td>${p.id}</td>
+                <td>${p.name}</td>
+                <td>${p.description || '-'}</td>
+                <td>${new Date(p.created_at).toLocaleDateString()}</td>
+                <td>
+                    <button class="btn-delete" onclick="deleteProduct(${p.id})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    document.getElementById('productForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const formData = {
+            name: document.getElementById('name').value,
+            description: document.getElementById('description').value || null
+        };
+
+        const response = await fetch('/api/products/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(formData)
+        });
+
+        if (response.ok) {
+            document.getElementById('productForm').reset();
+            loadProducts();
+        } else {
+            alert('Error creating product');
+        }
+    });
+
+    async function deleteProduct(id) {
+        if (!confirm('Are you sure you want to delete this product?')) return;
+
+        const response = await fetch(`/api/products/${id}`, {method: 'DELETE'});
+        if (response.ok) {
+            loadProducts();
+        } else {
+            alert('Error deleting product');
+        }
+    }
+
+    // Load products on page load
+    loadProducts();
+</script>
+{% endblock %}

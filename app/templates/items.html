@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+
+{% block title %}Items - Inventory Management{% endblock %}
+
+{% block content %}
+<h1>Items</h1>
+
+<h2>Add New Item</h2>
+<form id="itemForm">
+    <label for="product_id">Product *</label>
+    <select id="product_id" name="product_id" required>
+        <option value="">Select a product...</option>
+    </select>
+
+    <label for="group_id">Group (optional)</label>
+    <select id="group_id" name="group_id">
+        <option value="">None</option>
+    </select>
+
+    <label for="purchase_date">Purchase Date</label>
+    <input type="datetime-local" id="purchase_date" name="purchase_date">
+
+    <label for="expiration_date">Expiration Date</label>
+    <input type="datetime-local" id="expiration_date" name="expiration_date">
+
+    <label for="status">Status *</label>
+    <select id="status" name="status" required>
+        <option value="available">Available</option>
+        <option value="consumed">Consumed</option>
+        <option value="expired">Expired</option>
+    </select>
+
+    <button type="submit">Add Item</button>
+</form>
+
+<h2>Item List</h2>
+<div style="margin-bottom: 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+    <div>
+        <input type="text" id="searchProduct" placeholder="Product name..." style="width: 100%;">
+    </div>
+    <div>
+        <select id="filterGroup" style="width: 100%;">
+            <option value="">All groups</option>
+        </select>
+    </div>
+    <div>
+        <select id="filterStatus" style="width: 100%;">
+            <option value="">All statuses</option>
+            <option value="available">Available</option>
+            <option value="consumed">Consumed</option>
+            <option value="expired">Expired</option>
+        </select>
+    </div>
+    <div>
+        <button onclick="loadItems()" style="width: 100%;">Search</button>
+    </div>
+</div>
+
+<div style="margin-bottom: 1rem;">
+    <button onclick="loadExpiringItems(7)">Expiring in 7 days</button>
+    <button onclick="loadExpiringItems(30)">Expiring in 30 days</button>
+    <button onclick="loadItems()">All items</button>
+</div>
+
+<table id="itemsTable">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Product</th>
+            <th>Group</th>
+            <th>Purchase Date</th>
+            <th>Expiration Date</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody id="itemsBody">
+        <tr><td colspan="7">Loading...</td></tr>
+    </tbody>
+</table>
+
+<script>
+    async function loadProducts() {
+        const response = await fetch('/api/products/');
+        const products = await response.json();
+
+        const select = document.getElementById('product_id');
+        select.innerHTML = '<option value="">Select a product...</option>' +
+            products.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    }
+
+    async function loadGroups() {
+        const response = await fetch('/api/groups/');
+        const groups = await response.json();
+
+        const formSelect = document.getElementById('group_id');
+        const filterSelect = document.getElementById('filterGroup');
+
+        const groupOptions = groups.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+
+        formSelect.innerHTML = '<option value="">None</option>' + groupOptions;
+        filterSelect.innerHTML = '<option value="">All groups</option>' + groupOptions;
+    }
+
+    async function loadItems() {
+        const params = new URLSearchParams();
+        params.append('order_by', 'expiration_date');
+        params.append('order', 'asc');
+
+        const productName = document.getElementById('searchProduct').value;
+        if (productName) params.append('product_name', productName);
+
+        const groupId = document.getElementById('filterGroup').value;
+        if (groupId) params.append('group_id', groupId);
+
+        const status = document.getElementById('filterStatus').value;
+        if (status) params.append('status', status);
+
+        const response = await fetch(`/api/items/?${params}`);
+        const items = await response.json();
+
+        displayItems(items);
+    }
+
+    async function loadExpiringItems(days) {
+        const response = await fetch(`/api/items/expiring-soon?days=${days}`);
+        const items = await response.json();
+        displayItems(items);
+    }
+
+    function displayItems(items) {
+        const tbody = document.getElementById('itemsBody');
+        if (items.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7">No items found</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = items.map(item => `
+            <tr>
+                <td>${item.id}</td>
+                <td>${item.product.name}</td>
+                <td>${item.group ? item.group.name : '-'}</td>
+                <td>${item.purchase_date ? new Date(item.purchase_date).toLocaleDateString() : '-'}</td>
+                <td>${item.expiration_date ? new Date(item.expiration_date).toLocaleDateString() : '-'}</td>
+                <td>${item.status}</td>
+                <td>
+                    <button class="btn-delete" onclick="deleteItem(${item.id})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    document.getElementById('itemForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const formData = {
+            product_id: parseInt(document.getElementById('product_id').value),
+            group_id: document.getElementById('group_id').value ?
+                parseInt(document.getElementById('group_id').value) : null,
+            purchase_date: document.getElementById('purchase_date').value || null,
+            expiration_date: document.getElementById('expiration_date').value || null,
+            status: document.getElementById('status').value
+        };
+
+        const response = await fetch('/api/items/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(formData)
+        });
+
+        if (response.ok) {
+            document.getElementById('itemForm').reset();
+            document.getElementById('status').value = 'available';
+            loadItems();
+        } else {
+            const error = await response.json();
+            alert('Error creating item: ' + JSON.stringify(error.detail));
+        }
+    });
+
+    async function deleteItem(id) {
+        if (!confirm('Are you sure you want to delete this item?')) return;
+
+        const response = await fetch(`/api/items/${id}`, {method: 'DELETE'});
+        if (response.ok) {
+            loadItems();
+        } else {
+            alert('Error deleting item');
+        }
+    }
+
+    // Load initial data
+    loadProducts();
+    loadGroups();
+    loadItems();
+</script>
+{% endblock %}
